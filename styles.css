@@ -66,6 +66,12 @@ html, body {
   gap: 10px;
   flex-wrap: wrap;
 }
+.brand-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  flex-shrink: 0;
+}
 .brand-block h1 {
   margin: 0;
   font-size: 18px;
@@ -651,6 +657,7 @@ body.spotlight-p0 .card.highlighted {
   .header { padding: 10px 14px; position: sticky; top: 0; width: 100%; max-width: 100%; overflow: hidden; }
   .header-top { width: 100%; max-width: 100%; }
   .brand-block { width: 100%; max-width: 100%; }
+  .brand-icon { width: 22px; height: 22px; border-radius: 6px; }
   .brand-block h1 { font-size: 16px; }
   #togglePoolBtn { display: none; }
   .stat-bar { width: 100%; max-width: 100%; min-width: 0; }
