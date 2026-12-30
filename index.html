@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>工作日横向排期时间轴</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="header-top">
+        <div class="brand-block">
+          <h1 id="pageTitle">工作日横向排期时间轴</h1>
+          <span class="source-pill" id="dataSourceBadge">载入中…</span>
+          <span class="updated-meta tabular-nums" id="updatedMeta">更新：--</span>
+        </div>
+        <div class="header-actions">
+          <button type="button" class="btn" id="guardrailsBtn">护栏 (0)</button>
+          <button type="button" class="btn" id="syncBtn">云端同步</button>
+          <button type="button" class="btn" id="exportBtn">导出 JSON</button>
+          <button type="button" class="btn" id="togglePoolBtn">收起任务池</button>
+          <button type="button" class="btn" id="todayBtn">回到今天</button>
+          <button type="button" class="btn btn-primary" id="newTaskBtn">+ 新建</button>
+        </div>
+      </div>
+
+      <div class="guardrails-drawer" id="guardrailsDrawer">
+        <div class="guardrails-title">排期护栏与注意事项</div>
+        <ul class="guardrails-list" id="guardrailsList"></ul>
+      </div>
+
+      <div class="banner banner-warn" id="dirtyBanner">
+        <span>当前改动已保存在本地浏览器缓存；如需跨设备同步或备份，请点「云端同步」或「导出 JSON」。</span>
+        <div class="banner-actions">
+          <button type="button" class="btn btn-sm" id="bannerSyncBtn">推送云端</button>
+          <button type="button" class="btn btn-sm" id="bannerExportBtn">导出 JSON</button>
+          <button type="button" class="btn btn-sm" id="discardCacheBtn">丢弃本地缓存</button>
+        </div>
+      </div>
+
+      <div class="banner banner-info" id="publicDemoBanner">
+        <span>当前为公开示例模式，你的修改仅保存在本地浏览器。配置个人私有 GitHub 仓库后，可在手机与电脑间免费双向同步。</span>
+        <button type="button" class="btn btn-sm btn-primary" id="bannerConfigSyncBtn">配置云端同步</button>
+      </div>
+
+      <div class="stat-bar">
+        <div class="stat-cards" id="statCards">
+          <button type="button" class="stat-card active" data-filter="all">
+            <span class="dot dot-all"></span>
+            <span class="label">总任务</span>
+            <span class="num tabular-nums" id="cntAll">0</span>
+          </button>
+          <button type="button" class="stat-card" data-filter="todo">
+            <span class="dot dot-todo"></span>
+            <span class="label">待办</span>
+            <span class="num tabular-nums" id="cntTodo">0</span>
+          </button>
+          <button type="button" class="stat-card" data-filter="doing">
+            <span class="dot dot-doing"></span>
+            <span class="label">进行中</span>
+            <span class="num tabular-nums" id="cntDoing">0</span>
+          </button>
+          <button type="button" class="stat-card" data-filter="done">
+            <span class="dot dot-done"></span>
+            <span class="label">已完成</span>
+            <span class="num tabular-nums" id="cntDone">0</span>
+          </button>
+          <button type="button" class="stat-card" data-filter="pool">
+            <span class="dot dot-pool"></span>
+            <span class="label">池子待定</span>
+            <span class="num tabular-nums" id="cntPool">0</span>
+          </button>
+          <button type="button" class="stat-card" data-filter="p0">
+            <span class="dot dot-p0"></span>
+            <span class="label">P0 高优</span>
+            <span class="num tabular-nums" id="cntP0">0</span>
+          </button>
+        </div>
+
+        <div class="stat-hint">
+          <span class="spotlight-badge" id="spotlightBadge">
+            <span id="spotlightText">已高亮</span>
+            <button type="button" class="spotlight-clear" id="clearSpotlightBtn">恢复全部</button>
+          </span>
+          <span class="default-hint" id="defaultHint">点统计卡可聚焦高亮对应卡片</span>
+        </div>
+      </div>
+
+      <div class="mobile-tabs" id="mobileTabs">
+        <button type="button" class="mobile-tab active" data-tab="timeline">7 天时间轴</button>
+        <button type="button" class="mobile-tab" data-tab="pool">待排期池 (<span id="mobilePoolCnt">0</span>)</button>
+      </div>
+    </header>
+
+    <main class="workspace" id="workspace">
+      <aside class="pool" id="poolPanel">
+        <div class="pool-head">
+          <div class="pool-head-info">
+            <div class="pool-title">待排期池 <span class="pool-count tabular-nums" id="poolBadge">0</span></div>
+            <div class="pool-desc">拖到右侧日期即排期，拖回即取消</div>
+          </div>
+          <button type="button" class="pool-mini-expand" id="expandPoolBtn" title="展开任务池">»</button>
+        </div>
+        <div class="pool-tools">
+          <input type="text" class="pool-input" id="quickPoolInput" placeholder="输入新想法回车入池…" />
+          <button type="button" class="btn btn-sm" id="quickAddPoolBtn">+ 入池</button>
+        </div>
+        <div class="pool-body" id="poolList" data-drop-date="backlog"></div>
+      </aside>
+
+      <section class="timeline-area" id="timelineArea">
+        <div class="timeline-nav">
+          <div class="nav-left">
+            <button type="button" class="btn btn-sm" id="prevWeekBtn">« 7天</button>
+            <button type="button" class="btn btn-sm" id="prevDayBtn">← 1天</button>
+            <span class="range-label tabular-nums" id="rangeLabel">视口：7 天</span>
+            <button type="button" class="btn btn-sm" id="nextDayBtn">1天 →</button>
+            <button type="button" class="btn btn-sm" id="nextWeekBtn">7天 »</button>
+          </div>
+          <div class="nav-filters">
+            <select id="trackFilter" aria-label="分类筛选">
+              <option value="all">全部分类</option>
+            </select>
+            <input type="search" id="searchInput" placeholder="搜索任务关键词…" />
+          </div>
+        </div>
+
+        <div class="mobile-date-ribbon" id="mobileDateRibbon"></div>
+        <div class="mobile-day-panel" id="mobileDayPanel"></div>
+
+        <div class="timeline-viewport" id="timelineViewport">
+          <div class="days-track" id="daysTrack"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Add / Edit Modal -->
+  <div class="modal-backdrop" id="taskModal">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h2 id="modalTitle">编辑任务</h2>
+        <button type="button" class="icon-close" id="closeTaskModalBtn">×</button>
+      </div>
+      <form id="taskForm" class="modal-form">
+        <input type="hidden" id="taskIdInput" />
+        <label class="field">
+          <span>任务标题</span>
+          <input type="text" id="taskTitleInput" required placeholder="输入清晰动作，如：完成本周版本发布" />
+        </label>
+        <div class="field-row">
+          <label class="field">
+            <span>排期节点</span>
+            <select id="taskBucketSelect">
+              <option value="date">指定具体日期</option>
+              <option value="backlog">放入待排期池</option>
+            </select>
+          </label>
+          <label class="field" id="taskDateWrap">
+            <span>具体日期</span>
+            <input type="date" id="taskDateInput" />
+          </label>
+        </div>
+        <div class="field-row">
+          <label class="field">
+            <span>优先级</span>
+            <select id="taskPrioritySelect">
+              <option value="P0">P0（最高优）</option>
+              <option value="P1">P1（重点）</option>
+              <option value="P2">P2（常规）</option>
+              <option value="P3">P3（低优/暂缓）</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>状态</span>
+            <select id="taskStatusSelect">
+              <option value="todo">待办</option>
+              <option value="doing">进行中</option>
+              <option value="done">已完成</option>
+              <option value="blocked">阻塞</option>
+              <option value="paused">暂缓</option>
+            </select>
+          </label>
+        </div>
+        <div class="field-row">
+          <label class="field">
+            <span>所属分类</span>
+            <select id="taskTrackSelect"></select>
+          </label>
+          <label class="field">
+            <span>前置依赖</span>
+            <input type="text" id="taskDepInput" placeholder="如：待研发确认 / 无" />
+          </label>
+        </div>
+        <label class="field">
+          <span>说明备注</span>
+          <textarea id="taskNoteInput" rows="3" placeholder="关键口径、链接或注意事项…"></textarea>
+        </label>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-danger" id="deleteTaskBtn">删除</button>
+          <div class="modal-foot-right">
+            <button type="button" class="btn" id="cancelTaskModalBtn">取消</button>
+            <button type="submit" class="btn btn-primary" id="saveTaskBtn">保存</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Quick Move Sheet -->
+  <div class="modal-backdrop" id="moveModal">
+    <div class="modal-sheet modal-sheet-sm">
+      <div class="modal-head">
+        <h2 id="moveModalTitle">调整排期</h2>
+        <button type="button" class="icon-close" id="closeMoveModalBtn">×</button>
+      </div>
+      <div class="move-body">
+        <div class="move-task-preview" id="moveTaskPreview"></div>
+        <div class="quick-date-grid" id="quickDateGrid"></div>
+        <div class="move-custom-row">
+          <input type="date" id="moveCustomDateInput" />
+          <button type="button" class="btn btn-primary" id="moveCustomConfirmBtn">移到该日</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- GitHub Private Sync Modal -->
+  <div class="modal-backdrop" id="syncModal">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h2>GitHub 私有仓库同步设置</h2>
+        <button type="button" class="icon-close" id="closeSyncModalBtn">×</button>
+      </div>
+      <form id="syncForm" class="modal-form">
+        <p class="sync-tip">Token 仅保存在当前浏览器本地，不会写入代码。推荐使用 Fine-grained PAT（仅授权你的私有数据仓库 Contents 读写权限）。</p>
+        <div class="field-row">
+          <label class="field">
+            <span>GitHub 用户名</span>
+            <input type="text" id="ghOwnerInput" required placeholder="your-github-username" />
+          </label>
+          <label class="field">
+            <span>私有数据仓库名</span>
+            <input type="text" id="ghRepoInput" required placeholder="your-private-data-repo" />
+          </label>
+        </div>
+        <div class="field-row">
+          <label class="field">
+            <span>分支</span>
+            <input type="text" id="ghBranchInput" required placeholder="main" />
+          </label>
+          <label class="field">
+            <span>数据文件路径</span>
+            <input type="text" id="ghPathInput" required placeholder="tasks.json" />
+          </label>
+        </div>
+        <label class="field">
+          <span>GitHub Token (PAT)</span>
+          <input type="password" id="ghTokenInput" placeholder="github_pat_…（留空则保留已保存 Token）" />
+        </label>
+        <div class="sync-status" id="syncStatusMsg"></div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-danger" id="clearSyncBtn">清除配置</button>
+          <div class="modal-foot-right">
+            <button type="button" class="btn" id="pullSyncBtn">拉取最新</button>
+            <button type="submit" class="btn btn-primary" id="pushSyncBtn">保存并推送</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">
+    <span id="toastMsg">已完成</span>
+    <button type="button" id="undoToastBtn" class="toast-undo">撤销</button>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
