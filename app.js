@@ -304,9 +304,10 @@
     el.dataset.id = t.id;
     const s = t.status || 'todo';
     el.innerHTML = `
+      <button type="button" class="corner-btn corner-check ${s === 'done' ? 'checked' : ''}" data-toggle-done="${escapeHtml(t.id)}" title="${s === 'done' ? '取消完成' : '标记完成'}" aria-label="${s === 'done' ? '取消完成' : '标记完成'}">✓</button>
+      <button type="button" class="corner-btn corner-del" data-quick-delete="${escapeHtml(t.id)}" title="删除任务" aria-label="删除任务">×</button>
       <div class="card-top">
         <div class="card-badges">
-          <button type="button" class="done-check ${s === 'done' ? 'checked' : ''}" data-toggle-done="${escapeHtml(t.id)}" title="${s === 'done' ? '取消完成' : '标记完成'}" aria-label="${s === 'done' ? '取消完成' : '标记完成'}">${s === 'done' ? '✓' : ''}</button>
           <span class="badge b-${escapeHtml(t.priority || 'P2')}">${escapeHtml(t.priority || 'P2')}</span>
           <button type="button" class="status-chip s-${escapeHtml(s)}" data-cycle="${escapeHtml(t.id)}" title="点击切换状态">${escapeHtml(STATUS_LABELS[s] || s)}</button>
         </div>
@@ -651,6 +652,17 @@
       showToast(t.status === 'done' ? '已完成，已置灰沉底' : '已恢复为待办');
       return;
     }
+    const delBtn = e.target.closest('[data-quick-delete]');
+    if (delBtn) {
+      const idx = state.tasks.findIndex((x) => x.id === delBtn.dataset.quickDelete);
+      if (idx < 0) return;
+      const [removed] = state.tasks.splice(idx, 1);
+      lastMove = { deleted: { item: removed, index: idx } };
+      persistLocal();
+      renderAll();
+      showToast('已删除任务', { undo: true });
+      return;
+    }
     const cyc = e.target.closest('[data-cycle]');
     if (cyc) {
       const t = state.tasks.find((x) => x.id === cyc.dataset.cycle);
@@ -752,7 +764,12 @@
 
   $('undoToastBtn').addEventListener('click', () => {
     if (!lastMove) return;
-    if (Array.isArray(lastMove.batch)) {
+    if (lastMove.deleted) {
+      const { item, index } = lastMove.deleted;
+      state.tasks.splice(Math.min(index, state.tasks.length), 0, item);
+      persistLocal();
+      renderAll();
+    } else if (Array.isArray(lastMove.batch)) {
       lastMove.batch.forEach(({ id, prevCol }) => {
         const item = state.tasks.find((x) => x.id === id);
         if (item) {
