@@ -24,7 +24,9 @@
         <div class="header-actions">
           <button type="button" class="btn" id="guardrailsBtn">护栏 (0)</button>
           <button type="button" class="btn" id="syncBtn">云端同步</button>
+          <button type="button" class="btn" id="importBtn">导入 JSON</button>
           <button type="button" class="btn" id="exportBtn">导出 JSON</button>
+          <input type="file" id="importFileInput" accept="application/json,.json" hidden />
           <button type="button" class="btn" id="togglePoolBtn">收起任务池</button>
           <button type="button" class="btn" id="todayBtn">回到今天</button>
           <button type="button" class="btn btn-primary" id="newTaskBtn">+ 新建</button>
@@ -34,6 +36,11 @@
       <div class="guardrails-drawer" id="guardrailsDrawer">
         <div class="guardrails-title">排期护栏与注意事项</div>
         <ul class="guardrails-list" id="guardrailsList"></ul>
+      </div>
+
+      <div class="banner banner-overdue" id="overdueBanner">
+        <span id="overdueText"></span>
+        <button type="button" class="btn btn-sm btn-accent" id="carryOverBtn">一键顺延到今天</button>
       </div>
 
       <div class="banner banner-warn" id="dirtyBanner">
@@ -192,7 +199,8 @@
         <div class="field-row">
           <label class="field">
             <span>所属分类</span>
-            <select id="taskTrackSelect"></select>
+            <input type="text" id="taskTrackInput" list="trackOptionsList" placeholder="选已有或输入新分类" />
+            <datalist id="trackOptionsList"></datalist>
           </label>
           <label class="field">
             <span>前置依赖</span>

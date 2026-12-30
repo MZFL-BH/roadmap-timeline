@@ -45,7 +45,28 @@
   const $ = (id) => document.getElementById(id);
 
   function getTodayIso() {
-    return state.meta?.today || localTodayIso();
+    return localTodayIso();
+  }
+
+  function hydrateRelativeDemoData(data) {
+    const todayIso = getTodayIso();
+    const specialDays = { ...(data.meta?.specialDays || {}) };
+    const offsets = data.meta?.specialDayOffsets || {};
+    Object.entries(offsets).forEach(([off, cfg]) => {
+      specialDays[addDays(todayIso, Number(off))] = cfg;
+    });
+    const tasks = (data.tasks || []).map((t) => {
+      if (typeof t.offsetDays === 'number') {
+        const d = addDays(todayIso, t.offsetDays);
+        return { ...t, columnId: d, date: d };
+      }
+      return t;
+    });
+    return {
+      ...data,
+      meta: { ...(data.meta || {}), today: todayIso, updatedAt: todayIso, specialDays },
+      tasks
+    };
   }
 
   function escapeHtml(str) {
@@ -99,19 +120,31 @@
   }
 
   function getRollingDays() {
-    const baseStart = getTodayIso();
-    let maxIso = addDays(baseStart, 20);
+    const todayIso = getTodayIso();
+    let minIso = addDays(todayIso, -3);
+    let maxIso = addDays(todayIso, 20);
+    const earliestLimit = addDays(todayIso, -14);
     state.tasks.forEach((t) => {
       const d = t.columnId !== 'backlog' ? t.columnId : '';
-      if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d > maxIso) maxIso = d;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+      if (t.status !== 'done' && d < minIso && d >= earliestLimit) minIso = d;
+      if (d > maxIso) maxIso = d;
     });
     const days = [];
-    let cur = baseStart;
-    while (cur <= maxIso && days.length < 45) {
+    let cur = minIso;
+    while (cur <= maxIso && days.length < 50) {
       days.push(formatDayMeta(cur));
       cur = addDays(cur, 1);
     }
     return days;
+  }
+
+  function scrollToToday(smooth = false) {
+    const vp = $('timelineViewport');
+    const todayCol = vp.querySelector('.day-col.is-today');
+    if (!todayCol) return;
+    const left = Math.max(0, todayCol.offsetLeft - vp.offsetLeft);
+    vp.scrollTo({ left, behavior: smooth ? 'smooth' : 'auto' });
   }
 
   function getSyncConfig() {
@@ -212,9 +245,10 @@
       try {
         const res = await fetch(`${file}?t=${Date.now()}`, { cache: 'no-store' });
         if (!res.ok) continue;
-        state = await res.json();
-        selectedMobileDate = getTodayIso();
+        const raw = await res.json();
         const isDemo = file.includes('example');
+        state = isDemo ? hydrateRelativeDemoData(raw) : raw;
+        selectedMobileDate = getTodayIso();
         $('dataSourceBadge').textContent = isDemo ? '公开示例模式' : '本地 tasks.json';
         $('publicDemoBanner').classList.toggle('show', isDemo);
         loaded = true;
@@ -237,10 +271,8 @@
       tracks.map((tr) => `<option value="${escapeHtml(tr)}">${escapeHtml(tr)}</option>`).join('');
     filterEl.value = tracks.includes(prevFilter) ? prevFilter : 'all';
 
-    const selectEl = $('taskTrackSelect');
-    const prevSelect = selectEl.value;
-    selectEl.innerHTML = tracks.map((tr) => `<option value="${escapeHtml(tr)}">${escapeHtml(tr)}</option>`).join('');
-    if (prevSelect && tracks.includes(prevSelect)) selectEl.value = prevSelect;
+    const datalistEl = $('trackOptionsList');
+    datalistEl.innerHTML = tracks.map((tr) => `<option value="${escapeHtml(tr)}"></option>`).join('');
   }
 
   function taskMatchesSpotlight(t) {
@@ -359,6 +391,15 @@
     $('cntP0').textContent = list.filter((t) => t.priority === 'P0').length;
     $('updatedMeta').textContent = `更新：${state.meta?.updatedAt || localTodayIso()}`;
 
+    const todayIso = getTodayIso();
+    const overdue = list.filter((t) =>
+      t.status !== 'done' && t.columnId !== 'backlog' && /^\d{4}-\d{2}-\d{2}$/.test(t.columnId) && t.columnId < todayIso
+    );
+    $('overdueBanner').classList.toggle('show', overdue.length > 0);
+    if (overdue.length > 0) {
+      $('overdueText').textContent = `发现 ${overdue.length} 条往期未完成任务（左滑时间轴可查看过去 3 天）`;
+    }
+
     document.body.classList.toggle('spotlight-on', activeFilter !== 'all');
     document.body.classList.toggle('spotlight-p0', activeFilter === 'p0');
     if (activeFilter !== 'all') {
@@ -398,7 +439,10 @@
         <div class="day-head">
           <div class="day-head-top">
             <span class="day-date tabular-nums">${escapeHtml(day.label)}</span>
-            <span class="day-tag">${escapeHtml(day.tag)}</span>
+            <div class="day-head-right">
+              <span class="day-tag">${escapeHtml(day.tag)}</span>
+              <button type="button" class="day-add-btn" data-add-day="${day.id}" title="往这天新建任务">+</button>
+            </div>
           </div>
           <div class="day-sub">
             <span class="tabular-nums">${dayTasks.length} 项任务</span>
@@ -491,7 +535,7 @@
       $('taskDateInput').value = inPool ? getTodayIso() : t.columnId;
       $('taskPrioritySelect').value = t.priority || 'P2';
       $('taskStatusSelect').value = t.status || 'todo';
-      $('taskTrackSelect').value = t.track || DEFAULT_TRACKS[0];
+      $('taskTrackInput').value = t.track || DEFAULT_TRACKS[0];
       $('taskDepInput').value = t.dependency || '';
       $('taskNoteInput').value = t.note || '';
       $('deleteTaskBtn').style.display = 'inline-flex';
@@ -589,6 +633,8 @@
   });
 
   document.addEventListener('click', (e) => {
+    const addDayBtn = e.target.closest('[data-add-day]');
+    if (addDayBtn) { openTaskModal(null, addDayBtn.dataset.addDay); return; }
     const cyc = e.target.closest('[data-cycle]');
     if (cyc) {
       const t = state.tasks.find((x) => x.id === cyc.dataset.cycle);
@@ -660,7 +706,7 @@
       date: isPool ? '待排期' : colId,
       title: $('taskTitleInput').value.trim(),
       priority: $('taskPrioritySelect').value,
-      track: $('taskTrackSelect').value,
+      track: $('taskTrackInput').value.trim() || DEFAULT_TRACKS[0],
       status: $('taskStatusSelect').value,
       dependency: $('taskDepInput').value.trim(),
       note: $('taskNoteInput').value.trim()
@@ -690,9 +736,73 @@
 
   $('undoToastBtn').addEventListener('click', () => {
     if (!lastMove) return;
-    moveTaskTo(lastMove.id, lastMove.prevCol, true);
+    if (Array.isArray(lastMove.batch)) {
+      lastMove.batch.forEach(({ id, prevCol }) => {
+        const item = state.tasks.find((x) => x.id === id);
+        if (item) {
+          item.columnId = prevCol;
+          item.date = prevCol === 'backlog' ? '待排期' : prevCol;
+        }
+      });
+      persistLocal();
+      renderAll();
+    } else {
+      moveTaskTo(lastMove.id, lastMove.prevCol, true);
+    }
     lastMove = null;
     $('toast').classList.remove('show');
+  });
+
+  $('carryOverBtn').addEventListener('click', () => {
+    const todayIso = getTodayIso();
+    const overdue = state.tasks.filter((t) =>
+      t.status !== 'done' && t.columnId !== 'backlog' && /^\d{4}-\d{2}-\d{2}$/.test(t.columnId) && t.columnId < todayIso
+    );
+    if (!overdue.length) return;
+    lastMove = { batch: overdue.map((t) => ({ id: t.id, prevCol: t.columnId })) };
+    overdue.forEach((t) => {
+      t.columnId = todayIso;
+      t.date = todayIso;
+    });
+    persistLocal();
+    renderAll();
+    showToast(`已将 ${overdue.length} 条往期未完任务顺延到今天`, { undo: true });
+  });
+
+  $('importBtn').addEventListener('click', () => $('importFileInput').click());
+  $('importFileInput').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      if (!parsed || !Array.isArray(parsed.tasks)) throw new Error('JSON 缺少 tasks 数组');
+      state = {
+        meta: { title: '工作日横向排期时间轴', ...(parsed.meta || {}), today: getTodayIso() },
+        columns: parsed.columns || [],
+        tasks: parsed.tasks
+      };
+      selectedMobileDate = getTodayIso();
+      persistLocal();
+      renderAll();
+      scrollToToday(false);
+      $('dataSourceBadge').textContent = '已导入本地 JSON';
+      $('publicDemoBanner').classList.remove('show');
+      showToast(`已导入 ${state.tasks.length} 条任务`);
+    } catch (err) {
+      showToast(`导入失败：${err.message}`, { error: true });
+    }
+  });
+
+  ['taskModal', 'moveModal', 'syncModal'].forEach((id) => {
+    $(id).addEventListener('click', (e) => {
+      if (e.target === $(id)) $(id).classList.remove('open');
+    });
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      document.querySelectorAll('.modal-backdrop.open').forEach((m) => m.classList.remove('open'));
+    }
   });
 
   function exportJson() {
@@ -759,8 +869,8 @@
   $('nextWeekBtn').addEventListener('click', () => vp.scrollBy({ left: stepWidth() * 7, behavior: 'smooth' }));
   $('todayBtn').addEventListener('click', () => {
     selectedMobileDate = getTodayIso();
-    vp.scrollTo({ left: 0, behavior: 'smooth' });
     renderAll();
+    scrollToToday(true);
   });
 
   function readSyncForm() {
@@ -847,5 +957,5 @@
     catch (err) { showToast(err.message, { error: true }); }
   });
 
-  loadInitialData();
+  loadInitialData().then(() => scrollToToday(false));
 })();

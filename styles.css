@@ -149,6 +149,9 @@ html, body {
 .banner.show { display: flex; }
 .banner-warn { background: var(--amber-soft); border: 1px solid #fde68a; color: #92400e; }
 .banner-info { background: var(--accent-soft); border: 1px solid #bfdbfe; color: #1e40af; }
+.banner-overdue { background: var(--red-soft); border: 1px solid #fecaca; color: #991b1b; }
+.btn-accent { background: #fff; border-color: #fca5a5; color: var(--red); }
+.btn-accent:hover:not(:disabled) { background: #fee2e2; }
 .banner-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 
 /* Stat Spotlight Bar */
@@ -418,6 +421,24 @@ html, body {
 .day-col.is-gate .day-head { background: var(--amber-soft); }
 .day-col.is-holiday .day-head { background: #f3f4f6; }
 .day-head-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.day-head-right { display: flex; align-items: center; gap: 4px; }
+.day-add-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: #fff;
+  color: var(--text-sub);
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  font-size: 14px;
+  line-height: 1;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.day-add-btn:hover { border-color: var(--brand); color: var(--brand); background: var(--brand-soft); }
 .day-date { font-size: 13px; font-weight: 800; }
 .day-col.is-today .day-date { color: var(--today); }
 .day-tag {
