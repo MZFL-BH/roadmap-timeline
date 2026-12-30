@@ -4,7 +4,23 @@
   const DEFAULT_TRACKS = ['产品规划', '研发实现', '运营推广', '内容策划', '跨组协作', '其他'];
   const STATUS_ORDER = ['todo', 'doing', 'done', 'blocked', 'paused'];
   const STATUS_LABELS = { todo: '待办', doing: '进行中', done: '已完成', blocked: '阻塞', paused: '暂缓' };
+  const PRIORITY_RANK = { P0: 0, P1: 1, P2: 2, P3: 3 };
   const FILTER_NAMES = { todo: '待办', doing: '进行中', done: '已完成', pool: '池子待定', p0: 'P0 高优' };
+
+  function sortTasksByPriority(list) {
+    return list
+      .map((item, idx) => ({ item, idx }))
+      .sort((a, b) => {
+        const aDone = a.item.status === 'done' ? 1 : 0;
+        const bDone = b.item.status === 'done' ? 1 : 0;
+        if (aDone !== bDone) return aDone - bDone;
+        const aRank = PRIORITY_RANK[a.item.priority] ?? 9;
+        const bRank = PRIORITY_RANK[b.item.priority] ?? 9;
+        if (aRank !== bRank) return aRank - bRank;
+        return a.idx - b.idx;
+      })
+      .map((entry) => entry.item);
+  }
   const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
   function localTodayIso() {
@@ -362,7 +378,7 @@
   function renderPool(visibleTasks) {
     const listEl = $('poolList');
     listEl.innerHTML = '';
-    const poolTasks = visibleTasks.filter((t) => t.columnId === 'backlog');
+    const poolTasks = sortTasksByPriority(visibleTasks.filter((t) => t.columnId === 'backlog'));
     poolTasks.forEach((t) => listEl.appendChild(createCardEl(t)));
     const tip = document.createElement('div');
     tip.className = 'pool-drop-tip';
@@ -376,7 +392,7 @@
     days.forEach((day) => {
       const col = document.createElement('div');
       col.className = `day-col is-${day.kind}`;
-      const dayTasks = visibleTasks.filter((t) => t.columnId === day.id);
+      const dayTasks = sortTasksByPriority(visibleTasks.filter((t) => t.columnId === day.id));
       const matchCnt = dayTasks.filter(taskMatchesSpotlight).length;
       col.innerHTML = `
         <div class="day-head">
@@ -422,7 +438,7 @@
     }).join('');
 
     const curDay = days.find((d) => d.id === selectedMobileDate) || days[0];
-    const dayTasks = visibleTasks.filter((t) => t.columnId === curDay.id);
+    const dayTasks = sortTasksByPriority(visibleTasks.filter((t) => t.columnId === curDay.id));
     panel.innerHTML = `
       <div class="mobile-day-head">
         <span>${escapeHtml(curDay.label)}（${escapeHtml(curDay.tag)}）</span>
@@ -604,14 +620,22 @@
   });
 
   function addPoolQuickTask() {
-    const val = $('quickPoolInput').value.trim();
-    if (!val) return;
+    const raw = $('quickPoolInput').value.trim();
+    if (!raw) return;
+    let priority = 'P2';
+    let title = raw;
+    const m = /^(p[0-3])(?:[\s:：]+)(.+)$/i.exec(raw);
+    if (m) {
+      priority = m[1].toUpperCase();
+      title = m[2].trim();
+    }
+    if (!title) return;
     state.tasks.unshift({
       id: `t-${Date.now()}`,
       columnId: 'backlog',
       date: '待排期',
-      title: val,
-      priority: 'P2',
+      title,
+      priority,
       track: DEFAULT_TRACKS[0],
       status: 'todo',
       note: '',
@@ -620,7 +644,7 @@
     $('quickPoolInput').value = '';
     persistLocal();
     renderAll();
-    showToast('已收入待排期池');
+    showToast(`已按 ${priority} 收入待排期池`);
   }
   $('quickAddPoolBtn').addEventListener('click', addPoolQuickTask);
   $('quickPoolInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') addPoolQuickTask(); });
