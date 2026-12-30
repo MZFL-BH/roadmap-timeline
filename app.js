@@ -306,6 +306,7 @@
     el.innerHTML = `
       <div class="card-top">
         <div class="card-badges">
+          <button type="button" class="done-check ${s === 'done' ? 'checked' : ''}" data-toggle-done="${escapeHtml(t.id)}" title="${s === 'done' ? '取消完成' : '标记完成'}" aria-label="${s === 'done' ? '取消完成' : '标记完成'}">${s === 'done' ? '✓' : ''}</button>
           <span class="badge b-${escapeHtml(t.priority || 'P2')}">${escapeHtml(t.priority || 'P2')}</span>
           <button type="button" class="status-chip s-${escapeHtml(s)}" data-cycle="${escapeHtml(t.id)}" title="点击切换状态">${escapeHtml(STATUS_LABELS[s] || s)}</button>
         </div>
@@ -635,6 +636,21 @@
   document.addEventListener('click', (e) => {
     const addDayBtn = e.target.closest('[data-add-day]');
     if (addDayBtn) { openTaskModal(null, addDayBtn.dataset.addDay); return; }
+    const doneBtn = e.target.closest('[data-toggle-done]');
+    if (doneBtn) {
+      const t = state.tasks.find((x) => x.id === doneBtn.dataset.toggleDone);
+      if (!t) return;
+      if (t.status === 'done') {
+        t.status = t.prevStatus && t.prevStatus !== 'done' ? t.prevStatus : 'todo';
+      } else {
+        t.prevStatus = t.status || 'todo';
+        t.status = 'done';
+      }
+      persistLocal();
+      renderAll();
+      showToast(t.status === 'done' ? '已完成，已置灰沉底' : '已恢复为待办');
+      return;
+    }
     const cyc = e.target.closest('[data-cycle]');
     if (cyc) {
       const t = state.tasks.find((x) => x.id === cyc.dataset.cycle);
